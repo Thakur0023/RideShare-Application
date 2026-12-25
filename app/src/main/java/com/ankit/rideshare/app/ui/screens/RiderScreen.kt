@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ankit.rideshare.app.data.Place
@@ -50,6 +51,10 @@ fun RiderScreen(
     viewModel: RiderViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
+        viewModel.setVisible(true)
+        onStopOrDispose { viewModel.setVisible(false) }
+    }
     val ride = state.ride
     val finished = state.finishedRide
 
@@ -63,14 +68,7 @@ fun RiderScreen(
             .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
         // fixed header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Rider", style = MaterialTheme.typography.headlineMedium)
-            TextButton(onClick = onLogout) { Text("Log out") }
-        }
+        TripHeader("Rider", onLogout)
         Spacer(Modifier.height(8.dp))
 
         // fixed map, outside the scrolling area, shown only during a ride
@@ -85,7 +83,8 @@ fun RiderScreen(
                     driverLng = state.driverLocation?.lng,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(220.dp)
+                        .height((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.28f).dp.coerceAtMost(240.dp))
+                        .then(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)))
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -127,6 +126,7 @@ fun RiderScreen(
                     busy = state.busy,
                     message = state.message,
                     onSearch = viewModel::searchPlaces,
+                    estimate = viewModel::estimate,
                     onRequest = viewModel::requestRide
                 )
             }
@@ -140,12 +140,15 @@ private fun RequestForm(
     busy: Boolean,
     message: String?,
     onSearch: suspend (String) -> List<Place>,
+    estimate: suspend (Place, Place) -> com.ankit.rideshare.app.data.FareEstimate,
     onRequest: (Place?, Place?) -> Unit
 ) {
     var pickup by remember { mutableStateOf<Place?>(null) }
     var drop by remember { mutableStateOf<Place?>(null) }
 
-    Text("Where to?", style = MaterialTheme.typography.titleLarge)
+    RouteBanner("Where to?", "Choose a pickup and destination.")
+    Spacer(Modifier.height(16.dp))
+    Text("Select a suggestion or enter latitude, longitude.", style = MaterialTheme.typography.bodySmall)
     Spacer(Modifier.height(12.dp))
 
     PlaceSearchField(
@@ -156,12 +159,37 @@ private fun RequestForm(
     Spacer(Modifier.height(12.dp))
 
     PlaceSearchField(
-        label = "Drop location",
+        label = "Destination",
         onSearch = onSearch,
         onPlaceSelected = { drop = it }
     )
     Spacer(Modifier.height(16.dp))
 
+    val from = pickup
+    val to = drop
+    val same = from != null && to != null && from.lat == to.lat && from.lng == to.lng
+    if (same) {
+        Text("Choose a different destination.", color = MaterialTheme.colorScheme.error)
+    } else if (from != null && to != null) {
+        var quote by remember(from, to) { mutableStateOf("Getting fare estimate...") }
+        LaunchedEffect(from, to) {
+            quote = try {
+                val fare = estimate(from, to)
+                "Estimated fare  " + money(fare.total) + "   \u00B7   %.1f km".format(fare.distanceKm)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Estimate unavailable. You can still request a ride."
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text(quote, style = MaterialTheme.typography.titleMedium)
+                Text("Based on straight-line distance and nearby driver availability.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
     message?.let {
         Text(it, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
@@ -169,8 +197,8 @@ private fun RequestForm(
 
     Button(
         onClick = { onRequest(pickup, drop) },
-        enabled = !busy && pickup != null && drop != null,
-        modifier = Modifier.fillMaxWidth()
+        enabled = !busy && !same && pickup != null && drop != null,
+        modifier = Modifier.fillMaxWidth().height(54.dp)
     ) {
         if (busy) {
             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -207,13 +235,7 @@ private fun ActiveRideCard(
         Spacer(Modifier.height(12.dp))
     }
 
-    OutlinedButton(
-        onClick = onCancel,
-        enabled = !busy,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text("Cancel ride")
-    }
+    CancelRideButton(busy, onCancel)
 }
 
 @Composable

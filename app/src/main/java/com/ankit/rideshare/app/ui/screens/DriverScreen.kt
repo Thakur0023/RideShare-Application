@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -60,6 +61,10 @@ fun DriverScreen(
     viewModel: DriverViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
+        viewModel.setVisible(true)
+        onStopOrDispose { viewModel.setVisible(false) }
+    }
     val profile = state.profile
     val ride = state.ride
     val finished = state.finishedRide
@@ -92,14 +97,7 @@ fun DriverScreen(
             .fillMaxSize()
             .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Driver", style = MaterialTheme.typography.headlineMedium)
-            TextButton(onClick = onLogout) { Text("Log out") }
-        }
+        TripHeader("Driver", onLogout)
         Spacer(Modifier.height(8.dp))
 
         if (ride != null) {
@@ -113,7 +111,8 @@ fun DriverScreen(
                     driverLng = profile?.lng,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(220.dp)
+                        .height((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.28f).dp.coerceAtMost(240.dp))
+                        .then(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)))
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -135,20 +134,30 @@ fun DriverScreen(
                 return@Column
             }
 
-            ProfileCard(
-                profile = profile,
-                onRide = ride != null,
-                busy = state.busy,
-                onOnlineChange = viewModel::setOnline
-            )
-            Spacer(Modifier.height(8.dp))
+            if (ride == null && finished == null) {
+                RouteBanner(if (profile.available) "On duty" else "Off duty",
+                    if (profile.available) "Keep the app open to receive rides." else "Go online to receive nearby rides.")
+                Spacer(Modifier.height(12.dp))
+            }
+            state.message?.takeIf { ride == null }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (ride == null) {
+                ProfileCard(
+                    profile = profile,
+                    onRide = ride != null,
+                    busy = state.busy,
+                    onOnlineChange = viewModel::setOnline
+                )
+                Spacer(Modifier.height(8.dp))
 
-            GpsStatus(
-                granted = state.locationGranted,
-                mode = state.gpsMode,
-                onAllow = { permissionLauncher.launch(permissions) }
-            )
-            Spacer(Modifier.height(16.dp))
+                GpsStatus(
+                    granted = state.locationGranted,
+                    mode = state.gpsMode,
+                    onAllow = { permissionLauncher.launch(permissions) }
+                )
+                Spacer(Modifier.height(16.dp))
+            } else if (!state.locationGranted) {
+                GpsStatus(false, null) { permissionLauncher.launch(permissions) }
+            }
 
             state.info?.let {
                 Text(it, color = MaterialTheme.colorScheme.primary)
@@ -168,7 +177,7 @@ fun DriverScreen(
                 )
                 !state.locationGranted -> ShareLocationSection(
                     busy = state.busy,
-                    message = state.message,
+                    message = null,
                     onSearch = viewModel::searchPlaces,
                     onShare = viewModel::shareLocation
                 )
@@ -212,7 +221,7 @@ private fun ProfileCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(profile.name ?: "Driver", style = MaterialTheme.typography.titleLarge)
                     Text("Vehicle: ${profile.vehicleType ?: "-"}")
                 }
@@ -239,7 +248,7 @@ private fun ProfileCard(
                 if (lat != null && lng != null) {
                     "Location: ${"%.4f".format(lat)}, ${"%.4f".format(lng)}"
                 } else {
-                    "Location not set. Share a location below to receive rides."
+                    "Go online and share your location to receive rides."
                 }
             )
         }
@@ -257,7 +266,7 @@ private fun ShareLocationSection(
 
     Text("Update your location", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Search for where you are. Riders within about 5 km of it can be matched to you.",
+        "Search for a place or enter latitude, longitude. Riders within about 5 km of it can be matched to you.",
         style = MaterialTheme.typography.bodySmall
     )
     Spacer(Modifier.height(8.dp))
@@ -303,14 +312,6 @@ private fun DriverRideCard(
     }
     Spacer(Modifier.height(12.dp))
 
-    val fare = ride.fare
-    if (fare != null) {
-        FareBreakdownCard(fare)
-    } else {
-        Text("Fare: ${rupees(ride.estimatedFare)}")
-    }
-    Spacer(Modifier.height(16.dp))
-
     message?.let {
         Text(it, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
@@ -333,13 +334,15 @@ private fun DriverRideCard(
         Spacer(Modifier.height(8.dp))
     }
 
-    OutlinedButton(
-        onClick = { onAdvance("CANCELLED") },
-        enabled = !busy,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text("Cancel ride")
+    CancelRideButton(busy) { onAdvance("CANCELLED") }
+    Spacer(Modifier.height(12.dp))
+    val fare = ride.fare
+    if (fare != null) {
+        FareBreakdownCard(fare)
+    } else {
+        Text("Fare: ${rupees(ride.estimatedFare)}")
     }
+    Spacer(Modifier.height(16.dp))
 }
 @Composable
 private fun DriverFinishedCard(ride: Ride, onDone: () -> Unit) {

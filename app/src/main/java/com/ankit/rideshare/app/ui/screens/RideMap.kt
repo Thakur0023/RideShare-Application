@@ -2,7 +2,15 @@ package com.ankit.rideshare.app.ui.screens
 
 import android.graphics.Color
 import android.view.MotionEvent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -110,6 +118,13 @@ fun RideMap(
                 map.invalidate()
             }
         )
+        val links = LocalUriHandler.current
+        Text("\u00A9 OpenStreetMap contributors",
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .background(androidx.compose.ui.graphics.Color.White.copy(alpha = .9f))
+                .clickable { links.openUri("https://www.openstreetmap.org/copyright") }
+                .padding(horizontal = 6.dp),
+            color = androidx.compose.ui.graphics.Color.Black, fontSize = 11.sp)
     }
 }
 
@@ -129,5 +144,5 @@ private fun makeMarker(map: MapView, point: GeoPoint, title: String, color: Int)
 private fun frameMap(map: MapView, points: List<GeoPoint>) {
     val box = BoundingBox.fromGeoPoints(points)
     // wait until the map has a size, or zooming to the box does nothing
-    map.post { map.zoomToBoundingBox(box, false, 120) }
+    map.post { map.zoomToBoundingBox(box, false, (62 * map.resources.displayMetrics.density).toInt()) }
 }

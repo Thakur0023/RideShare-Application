@@ -61,3 +61,4 @@ data class DriverStatus(
     val lat: Double?,
     val lng: Double?
 )
+data class FareEstimate(val distanceKm: Double, val total: Double)

@@ -14,14 +14,14 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.util.concurrent.TimeUnit
 
-class LocationSocket {
+class LocationSocket(private val serverUrl: String) {
     private val client = OkHttpClient.Builder()
+        .followRedirects(false)
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
     private val gson = Gson()
     private fun request(rideId: Long, token: String): Request {
-        // http://10.0.2.2:8080/ becomes ws://10.0.2.2:8080/ (and https becomes wss)
-        val url = ApiClient.BASE_URL.replaceFirst("http", "ws") + "ws/rides/$rideId/location"
+        val url = serverUrl.replaceFirst("http", "ws") + "ws/rides/$rideId/location"
         return Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $token")

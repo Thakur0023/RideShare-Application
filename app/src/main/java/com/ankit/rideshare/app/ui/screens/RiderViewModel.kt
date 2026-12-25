@@ -38,8 +38,16 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     private var trackingJob: Job? = null
     private var trackedRideId: Long? = null
 
-    init {
-        viewModelScope.launch {
+    private var polling: Job? = null
+
+    fun setVisible(visible: Boolean) {
+        polling?.cancel()
+        polling = null
+        if (!visible) {
+            updateTracking(null)
+            return
+        }
+        polling = viewModelScope.launch {
             while (true) {
                 refresh()
                 delay(3000)
@@ -54,6 +62,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value = _state.value.copy(sessionExpired = true)
                 return
             }
+            if (!response.isSuccessful) throw retrofit2.HttpException(response)
             val active: Ride? = if (response.code() == 200) response.body() else null
             val current = _state.value
             val currentRide = current.ride
@@ -63,14 +72,9 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                     current.copy(ride = active, finishedRide = null, error = null)
                 currentRide != null -> {
                     // the ride just ended, so fetch its final state
-                    val last = try {
-                        app.api.getRide(currentRide.id)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        currentRide
-                    }
-                    current.copy(ride = null, finishedRide = last, error = null)
+                    val last = app.api.getRide(currentRide.id)
+                    if (last.status !in setOf("CANCELLED", "COMPLETED")) return
+                    _state.value.copy(ride = null, finishedRide = last, error = null)
                 }
                 else -> current.copy(error = null)
             }
@@ -84,7 +88,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
     // Opens the live location connection while a ride is active, and closes it when the ride ends.
     private fun updateTracking(ride: Ride?) {
-        val wantedId = if (ride != null && ride.status in TRACKED_STATUSES) ride.id else null
+        val wantedId = if (polling != null && ride != null && ride.status in TRACKED_STATUSES) ride.id else null
         if (wantedId == trackedRideId) return
 
         trackingJob?.cancel()
@@ -113,6 +117,10 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         val response = app.places.search(query.trim(), 5, BIAS_LAT, BIAS_LNG)
         return response.features.orEmpty().mapNotNull { it.toPlace() }
     }
+
+    suspend fun estimate(pickup: Place, drop: Place) = app.api.estimate(
+        RideRequest(pickup.lat, pickup.lng, drop.lat, drop.lng, pickup.label, drop.label)
+    )
 
     fun requestRide(pickup: Place?, drop: Place?) {
         if (pickup == null || drop == null) {

@@ -9,27 +9,30 @@ import kotlinx.coroutines.flow.first
 
 private val Context.authDataStore by preferencesDataStore(name = "auth")
 
-class TokenStore(private val context: Context) {
+private val Context.cloudAuth by preferencesDataStore(name = "cloud_auth")
+
+class TokenStore(context: Context, local: Boolean) {
+    private val storage = if (local) context.authDataStore else context.cloudAuth
 
     private val tokenKey = stringPreferencesKey("token")
     private val roleKey = stringPreferencesKey("role")
     private val userIdKey = longPreferencesKey("user_id")
 
     suspend fun save(token: String, role: String, userId: Long) {
-        context.authDataStore.edit { prefs ->
+        storage.edit { prefs ->
             prefs[tokenKey] = token
             prefs[roleKey] = role
             prefs[userIdKey] = userId
         }
     }
 
-    suspend fun token(): String? = context.authDataStore.data.first()[tokenKey]
+    suspend fun token(): String? = storage.data.first()[tokenKey]
 
-    suspend fun role(): String? = context.authDataStore.data.first()[roleKey]
+    suspend fun role(): String? = storage.data.first()[roleKey]
 
-    suspend fun userId(): Long? = context.authDataStore.data.first()[userIdKey]
+    suspend fun userId(): Long? = storage.data.first()[userIdKey]
 
     suspend fun clear() {
-        context.authDataStore.edit { it.clear() }
+        storage.edit { it.clear() }
     }
 }

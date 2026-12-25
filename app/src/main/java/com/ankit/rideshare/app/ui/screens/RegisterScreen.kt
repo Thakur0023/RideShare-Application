@@ -1,6 +1,10 @@
 package com.ankit.rideshare.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,17 +43,18 @@ fun RegisterScreen(
     val state by viewModel.state.collectAsState()
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("RIDER") }
     var vehicleType by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxSize().imePadding().verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Create account", style = MaterialTheme.typography.headlineMedium)
+        RouteBanner("Join RideShare", "Choose how you travel.")
         Spacer(Modifier.height(16.dp))
 
         OutlinedTextField(
@@ -74,20 +79,30 @@ fun RegisterScreen(
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password") },
+            label = { Text("Password (6+ characters)") },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { visible = !visible }) { Text(if (visible) "Hide" else "Show") }
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(8.dp))
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = role == "RIDER", onClick = { role = "RIDER" })
-            Text("Rider")
-            Spacer(Modifier.padding(horizontal = 12.dp))
-            RadioButton(selected = role == "DRIVER", onClick = { role = "DRIVER" })
-            Text("Driver")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf("RIDER" to "Book rides", "DRIVER" to "Drive").forEach { (value, label) ->
+                androidx.compose.material3.FilterChip(
+                    selected = role == value,
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    onClick = { role = value },
+                    label = { Text(if (role == value) "\u2713  " + label else label) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         if (role == "DRIVER") {
@@ -111,7 +126,7 @@ fun RegisterScreen(
                 viewModel.register(name, phone, password, role, vehicleType, onRegistered)
             },
             enabled = !state.loading,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().height(54.dp)
         ) {
             if (state.loading) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -120,7 +135,7 @@ fun RegisterScreen(
             }
         }
 
-        TextButton(onClick = onBack) {
+        TextButton(enabled = !state.loading, modifier = Modifier.fillMaxWidth(), onClick = onBack) {
             Text("Back to log in")
         }
     }

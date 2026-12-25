@@ -42,8 +42,16 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
     private var gpsJob: Job? = null
     private var gpsKey: String? = null
 
-    init {
-        viewModelScope.launch {
+    private var polling: Job? = null
+
+    fun setVisible(visible: Boolean) {
+        polling?.cancel()
+        polling = null
+        if (!visible) {
+            updateGps()
+            return
+        }
+        polling = viewModelScope.launch {
             while (true) {
                 refresh()
                 delay(3000)
@@ -58,6 +66,7 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
                 _state.value = _state.value.copy(sessionExpired = true)
                 return
             }
+            if (!response.isSuccessful) throw retrofit2.HttpException(response)
             val active: Ride? = if (response.code() == 200) response.body() else null
             val profile = app.api.driverMe()
             val current = _state.value
@@ -68,14 +77,9 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
                     current.copy(profile = profile, ride = active, finishedRide = null, error = null)
                 currentRide != null -> {
                     // the ride just ended, so fetch its final state
-                    val last = try {
-                        app.api.getRide(currentRide.id)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        currentRide
-                    }
-                    current.copy(profile = profile, ride = null, finishedRide = last, error = null)
+                    val last = app.api.getRide(currentRide.id)
+                    if (last.status !in setOf("CANCELLED", "COMPLETED")) return
+                    _state.value.copy(profile = profile, ride = null, finishedRide = last, error = null)
                 }
                 else -> current.copy(profile = profile, error = null)
             }
@@ -108,7 +112,7 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
         val ride = s.ride
 
         val key: String? = when {
-            !s.locationGranted -> null
+            polling == null || !s.locationGranted -> null
             ride != null && ride.status in DRIVER_ACTIVE_STATUSES -> "ride:${ride.id}"
             s.profile?.available == true -> "online"
             else -> null

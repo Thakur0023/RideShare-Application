@@ -59,6 +59,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = AuthUiState(error = "Fill in all the fields")
             return
         }
+        if (password.length < 6 || password.toByteArray().size > 72) {
+            _state.value = AuthUiState(error = "Use at least 6 characters and at most 72 bytes for your password")
+            return
+        }
         if (role == "DRIVER" && vehicleType.isBlank()) {
             _state.value = AuthUiState(error = "Enter your vehicle type")
             return

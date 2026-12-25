@@ -16,6 +16,6 @@ fun Throwable.toUserMessage(): String = when (this) {
         }
         message ?: "Server error (${code()})"
     }
-    is IOException -> "Cannot reach the server."
+    is IOException -> "Can't reach RideShare. Check your connection and the server address on the login screen."
     else -> message ?: "Something went wrong"
 }

@@ -4,6 +4,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val localDemo = providers.gradleProperty("localDemo").orNull == "true"
+val backendUrl = providers.gradleProperty("backendUrl").getOrElse("https://rideshare-api-production-66bca3d7.up.railway.app").trimEnd('/')
+require(backendUrl.isEmpty() || backendUrl.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?"))) {
+    "backendUrl must be an HTTPS origin"
+}
+
 android {
     namespace = "com.ankit.rideshare.app"
     compileSdk {
@@ -14,8 +20,11 @@ android {
         applicationId = "com.ankit.rideshare.app"
         minSdk = 27
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+        buildConfigField("String", "BACKEND_URL", "\"" + backendUrl + "\"")
+        buildConfigField("boolean", "LOCAL_DEMO", localDemo.toString())
+        manifestPlaceholders["allowHttp"] = localDemo.toString()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -38,6 +47,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

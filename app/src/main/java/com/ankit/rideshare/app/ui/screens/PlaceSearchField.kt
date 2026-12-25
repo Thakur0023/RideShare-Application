@@ -37,15 +37,28 @@ fun PlaceSearchField(
     var selectedLabel by remember { mutableStateOf<String?>(null) }
     var suggestions by remember { mutableStateOf<List<Place>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     var noResults by remember { mutableStateOf(false) }
 
     // Runs again whenever the text changes. The previous run is cancelled,
     // so delay() acts as a debounce: it only searches after typing pauses.
     LaunchedEffect(text) {
+        failed = false
+        suggestions = emptyList()
+        noResults = false
         val query = text.trim()
         if (text == selectedLabel || query.length < 3) {
             suggestions = emptyList()
             noResults = false
+            searching = false
+            return@LaunchedEffect
+        }
+        val coordinates = query.split(',')
+        val lat = coordinates.firstOrNull()?.trim()?.toDoubleOrNull()
+        val lng = coordinates.getOrNull(1)?.trim()?.toDoubleOrNull()
+        if (coordinates.size == 2 && lat != null && lng != null &&
+            lat in -90.0..90.0 && lng in -180.0..180.0) {
+            suggestions = listOf(Place(query, lat, lng))
             searching = false
             return@LaunchedEffect
         }
@@ -57,6 +70,7 @@ fun PlaceSearchField(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            failed = true
             suggestions = emptyList()
             noResults = false
         }
@@ -78,6 +92,8 @@ fun PlaceSearchField(
             trailingIcon = {
                 if (searching) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else if (selectedLabel != null) {
+                    Text("OK", color = MaterialTheme.colorScheme.primary)
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -102,6 +118,8 @@ fun PlaceSearchField(
                     if (index < suggestions.lastIndex) HorizontalDivider()
                 }
             }
+        } else if (failed) {
+            Text("Search unavailable. Try coordinates such as 28.61, 77.21.", color = MaterialTheme.colorScheme.error)
         } else if (noResults && !searching) {
             Text(
                 "No places found",

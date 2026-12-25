@@ -8,13 +8,21 @@ import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
 
+data class Health(val status: String)
+
 interface ApiService {
+    @GET("api/health")
+    suspend fun health(): Response<Health>
+
 
     @POST("api/auth/register")
     suspend fun register(@Body body: RegisterRequest): UserResponse
 
     @POST("api/auth/login")
     suspend fun login(@Body body: LoginRequest): LoginResponse
+
+    @POST("api/rides/estimate")
+    suspend fun estimate(@Body body: RideRequest): FareEstimate
 
     @POST("api/rides")
     suspend fun requestRide(@Body body: RideRequest): Ride

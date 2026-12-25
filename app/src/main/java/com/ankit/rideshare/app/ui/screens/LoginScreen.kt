@@ -1,6 +1,10 @@
 package com.ankit.rideshare.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,15 +39,18 @@ fun LoginScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var phone by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxSize().imePadding().verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("RideShare", style = MaterialTheme.typography.headlineLarge)
+        RouteBanner("RideShare", "Book a ride or drive with us.")
+        Spacer(Modifier.height(24.dp))
+        Text("Welcome back", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(24.dp))
 
         OutlinedTextField(
@@ -61,7 +68,10 @@ fun LoginScreen(
             onValueChange = { password = it },
             label = { Text("Password") },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { visible = !visible }) { Text(if (visible) "Hide" else "Show") }
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth()
         )
@@ -75,7 +85,7 @@ fun LoginScreen(
         Button(
             onClick = { viewModel.login(phone, password, onLoggedIn) },
             enabled = !state.loading,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().height(54.dp)
         ) {
             if (state.loading) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -84,8 +94,9 @@ fun LoginScreen(
             }
         }
 
-        TextButton(onClick = onGoRegister) {
+        TextButton(enabled = !state.loading, modifier = Modifier.fillMaxWidth(), onClick = onGoRegister) {
             Text("Create an account")
         }
+        ServerSettings(enabled = !state.loading)
     }
 }
