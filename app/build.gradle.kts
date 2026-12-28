@@ -20,8 +20,8 @@ android {
         applicationId = "com.ankit.rideshare.app"
         minSdk = 27
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         buildConfigField("String", "BACKEND_URL", "\"" + backendUrl + "\"")
         buildConfigField("boolean", "LOCAL_DEMO", localDemo.toString())
         manifestPlaceholders["allowHttp"] = localDemo.toString()

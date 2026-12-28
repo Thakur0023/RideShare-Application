@@ -8,11 +8,21 @@ data class RegisterRequest(
     val vehicleType: String? = null
 )
 
-data class LoginRequest(val phone: String, val password: String)
+data class LoginRequest(val phone: String, val password: String, val sms: Boolean = false)
 
 data class UserResponse(val id: Long, val name: String, val phone: String, val role: String)
 
-data class LoginResponse(val token: String, val user: UserResponse)
+data class LoginResponse(
+    val token: String?,
+    val user: UserResponse?,
+    val challengeId: String?,
+    val retryAfterSeconds: Int?,
+    val maskedPhone: String?
+)
+
+data class VerifyLoginRequest(val challengeId: String, val otp: String)
+
+data class StartRideRequest(val otp: String)
 
 data class RideRequest(
     val pickupLat: Double,
@@ -51,6 +61,7 @@ data class Ride(
     val finalFare: Double?,
     val requestedAt: String?,
     val completedAt: String?,
+    val startOtp: String?,
     val fare: FareDetails?
 )
 

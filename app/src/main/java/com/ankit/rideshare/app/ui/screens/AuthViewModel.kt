@@ -1,6 +1,10 @@
 package com.ankit.rideshare.app.ui.screens
 
 import android.app.Application
+import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
+import com.ankit.rideshare.app.data.VerifyLoginRequest
+import com.ankit.rideshare.app.data.LoginResponse
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ankit.rideshare.app.RideShareApp
@@ -12,7 +16,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+data class OtpChallenge(
+    val id: String,
+    val maskedPhone: String,
+    val resendAtMs: Long
+)
+
 data class AuthUiState(
+    val challenge: OtpChallenge? = null,
     val loading: Boolean = false,
     val error: String? = null
 )
@@ -24,27 +35,79 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
 
-    private suspend fun loginAndSave(phone: String, password: String): String {
-        val response = app.api.login(LoginRequest(phone.trim(), password))
-        app.tokenStore.save(response.token, response.user.role, response.user.id)
-        return response.user.role
+    // Keep credentials in memory only while waiting for the challenge to finish.
+    private var pendingLogin: LoginRequest? = null
+
+    private suspend fun complete(result: LoginResponse, onSuccess: (String) -> Unit) {
+        val token = result.token
+        val user = result.user
+        check(!token.isNullOrBlank() && user != null && result.challengeId == null) {
+            "Sign-in could not be verified. Try again."
+        }
+        app.tokenStore.save(token, user.role, user.id)
+        pendingLogin = null
+        _state.value = AuthUiState()
+        onSuccess(user.role)
     }
 
-    fun login(phone: String, password: String, onSuccess: (String) -> Unit) {
+    private suspend fun beginLogin(request: LoginRequest, onSuccess: (String) -> Unit) {
+        val result = app.api.login(request)
+        val challengeId = result.challengeId
+        if (challengeId == null) {
+            check(!request.sms && _state.value.challenge == null) {
+                "SMS verification is unavailable on this server."
+            }
+            complete(result, onSuccess)
+            return
+        }
+        check(challengeId.isNotBlank()) { "Unable to send a code. Try again." }
+        pendingLogin = request
+        val seconds = result.retryAfterSeconds?.coerceAtLeast(0) ?: 300
+        _state.value = AuthUiState(challenge = OtpChallenge(
+            challengeId, result.maskedPhone ?: "your phone",
+            SystemClock.elapsedRealtime() + seconds * 1000L
+        ))
+    }
+
+    private fun submit(action: suspend () -> Unit) {
+        if (_state.value.loading) return
+        _state.value = _state.value.copy(loading = true, error = null)
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(loading = false, error = e.toUserMessage())
+            }
+        }
+    }
+
+    fun verify(code: String, onSuccess: (String) -> Unit) {
+        val challenge = _state.value.challenge ?: return
+        if (!validOtp(code)) return
+        submit { complete(app.api.verify(VerifyLoginRequest(challenge.id, code)), onSuccess) }
+    }
+
+    fun resend(onSuccess: (String) -> Unit) {
+        val challenge = _state.value.challenge ?: return
+        val request = pendingLogin ?: return
+        if (SystemClock.elapsedRealtime() < challenge.resendAtMs) return
+        submit { beginLogin(request, onSuccess) }
+    }
+
+    fun cancelChallenge() {
+        if (_state.value.loading) return
+        pendingLogin = null
+        _state.value = AuthUiState()
+    }
+
+    fun login(phone: String, password: String, sms: Boolean, onSuccess: (String) -> Unit) {
         if (phone.isBlank() || password.isBlank()) {
             _state.value = AuthUiState(error = "Enter your phone and password")
             return
         }
-        viewModelScope.launch {
-            _state.value = AuthUiState(loading = true)
-            try {
-                val role = loginAndSave(phone, password)
-                _state.value = AuthUiState()
-                onSuccess(role)
-            } catch (e: Exception) {
-                _state.value = AuthUiState(error = e.toUserMessage())
-            }
-        }
+        submit { beginLogin(LoginRequest(phone.trim(), password, sms), onSuccess) }
     }
 
     fun register(
@@ -67,23 +130,22 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = AuthUiState(error = "Enter your vehicle type")
             return
         }
-        viewModelScope.launch {
-            _state.value = AuthUiState(loading = true)
-            try {
-                app.api.register(
-                    RegisterRequest(
-                        name = name.trim(),
-                        phone = phone.trim(),
-                        password = password,
-                        role = role,
-                        vehicleType = if (role == "DRIVER") vehicleType.trim() else null
-                    )
+        submit {
+            app.api.register(
+                RegisterRequest(
+                    name = name.trim(),
+                    phone = phone.trim(),
+                    password = password,
+                    role = role,
+                    vehicleType = if (role == "DRIVER") vehicleType.trim() else null
                 )
-                val savedRole = loginAndSave(phone, password)
-                _state.value = AuthUiState()
-                onSuccess(savedRole)
+            )
+            try {
+                beginLogin(LoginRequest(phone.trim(), password), onSuccess)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _state.value = AuthUiState(error = e.toUserMessage())
+                _state.value = AuthUiState(error = "Account created. Return to log in. " + e.toUserMessage())
             }
         }
     }

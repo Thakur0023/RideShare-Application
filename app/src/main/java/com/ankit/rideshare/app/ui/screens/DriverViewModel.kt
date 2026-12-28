@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ankit.rideshare.app.RideShareApp
 import com.ankit.rideshare.app.data.DriverStatus
+import com.ankit.rideshare.app.data.StartRideRequest
 import com.ankit.rideshare.app.data.LocationUpdate
 import com.ankit.rideshare.app.data.Place
 import com.ankit.rideshare.app.data.Ride
@@ -196,9 +197,15 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun advance(target: String) {
+    fun advance(target: String, otp: String) {
         val ride = _state.value.ride ?: return
-        action { app.api.updateStatus(ride.id, target) }
+        if (_state.value.busy) return
+        if (target == "IN_PROGRESS") {
+            if (ride.status != "DRIVER_ARRIVED" || !validOtp(otp)) return
+            action { app.api.startRide(ride.id, StartRideRequest(otp)) }
+        } else {
+            action { app.api.updateStatus(ride.id, target) }
+        }
     }
 
     fun dismissFinished() {

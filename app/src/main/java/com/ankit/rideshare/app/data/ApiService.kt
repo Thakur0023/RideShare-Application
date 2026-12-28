@@ -21,6 +21,9 @@ interface ApiService {
     @POST("api/auth/login")
     suspend fun login(@Body body: LoginRequest): LoginResponse
 
+    @POST("api/auth/verify")
+    suspend fun verify(@Body body: VerifyLoginRequest): LoginResponse
+
     @POST("api/rides/estimate")
     suspend fun estimate(@Body body: RideRequest): FareEstimate
 
@@ -38,6 +41,9 @@ interface ApiService {
         @Path("id") id: Long,
         @Query("target") target: String
     ): Ride
+
+    @PATCH("api/rides/{id}/status?target=IN_PROGRESS")
+    suspend fun startRide(@Path("id") id: Long, @Body body: StartRideRequest): Ride
 
     @GET("api/drivers/me")
     suspend fun driverMe(): DriverStatus

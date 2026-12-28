@@ -48,6 +48,14 @@ fun RegisterScreen(
     var role by remember { mutableStateOf("RIDER") }
     var vehicleType by remember { mutableStateOf("") }
 
+    state.challenge?.let { challenge ->
+        LoginCodeScreen(challenge, state, viewModel, onRegistered) {
+            viewModel.cancelChallenge()
+            onBack()
+        }
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize().imePadding().verticalScroll(rememberScrollState())

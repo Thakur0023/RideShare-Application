@@ -35,7 +35,7 @@ import com.ankit.rideshare.app.data.Place
 import com.ankit.rideshare.app.data.Ride
 
 private fun statusText(status: String) = when (status) {
-    "ACCEPTED" -> "Driver is on the way"
+    "ACCEPTED" -> "Driver assigned"
     "DRIVER_ARRIVED" -> "Your driver has arrived"
     "IN_PROGRESS" -> "Ride in progress"
     "COMPLETED" -> "Ride completed"
@@ -219,8 +219,15 @@ private fun ActiveRideCard(
         Column(Modifier.padding(16.dp)) {
             Text(statusText(ride.status), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
-            Text("Rider: ${ride.riderName ?: "-"}")
             Text("Driver: ${ride.driverName ?: "-"}")
+            if (ride.status == "ACCEPTED" || ride.status == "DRIVER_ARRIVED") {
+                ride.startOtp?.takeIf(::validOtp)?.let { code ->
+                    Spacer(Modifier.height(12.dp))
+                    RideStartCode(code)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Rider: ${ride.riderName ?: "-"}")
             Spacer(Modifier.height(8.dp))
             Text("From: ${ride.pickupName ?: "-"}")
             Text("To: ${ride.dropName ?: "-"}")

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -95,6 +96,7 @@ fun DriverScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
         TripHeader("Driver", onLogout)
@@ -297,7 +299,7 @@ private fun DriverRideCard(
     ride: Ride,
     busy: Boolean,
     message: String?,
-    onAdvance: (String) -> Unit
+    onAdvance: (String, String) -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
@@ -317,6 +319,14 @@ private fun DriverRideCard(
         Spacer(Modifier.height(12.dp))
     }
 
+    val needsCode = ride.status == "DRIVER_ARRIVED"
+    var otp by remember(ride.id, ride.status) { mutableStateOf("") }
+    if (needsCode) {
+        Text("Ask the rider for the start OTP shown on their ride screen.",
+            style = MaterialTheme.typography.bodyMedium)
+        OtpField("Ride start OTP", otp, !busy) { otp = it }
+        Spacer(Modifier.height(12.dp))
+    }
     val next = when (ride.status) {
         "ACCEPTED" -> "DRIVER_ARRIVED" to "I've arrived"
         "DRIVER_ARRIVED" -> "IN_PROGRESS" to "Start ride"
@@ -325,8 +335,8 @@ private fun DriverRideCard(
     }
     if (next != null) {
         Button(
-            onClick = { onAdvance(next.first) },
-            enabled = !busy,
+            onClick = { onAdvance(next.first, otp) },
+            enabled = !busy && (!needsCode || validOtp(otp)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(next.second)
@@ -334,7 +344,7 @@ private fun DriverRideCard(
         Spacer(Modifier.height(8.dp))
     }
 
-    CancelRideButton(busy) { onAdvance("CANCELLED") }
+    CancelRideButton(busy) { onAdvance("CANCELLED", "") }
     Spacer(Modifier.height(12.dp))
     val fare = ride.fare
     if (fare != null) {

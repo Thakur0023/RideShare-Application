@@ -38,9 +38,18 @@ fun LoginScreen(
     viewModel: AuthViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    var sms by remember { mutableStateOf(false) }
     var phone by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
+
+    state.challenge?.let { challenge ->
+        LoginCodeScreen(challenge, state, viewModel, onLoggedIn) {
+            viewModel.cancelChallenge()
+            password = ""
+        }
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -77,13 +86,22 @@ fun LoginScreen(
         )
         Spacer(Modifier.height(12.dp))
 
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(checked = sms, onCheckedChange = { sms = it }, enabled = !state.loading)
+            Column {
+                Text("Test SMS verification", style = MaterialTheme.typography.titleSmall)
+                Text("Free demo limit: one text per day across all users.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         state.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(12.dp))
         }
 
         Button(
-            onClick = { viewModel.login(phone, password, onLoggedIn) },
+            onClick = { viewModel.login(phone, password, sms, onLoggedIn) },
             enabled = !state.loading,
             modifier = Modifier.fillMaxWidth().height(54.dp)
         ) {
